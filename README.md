@@ -22,7 +22,7 @@
   <a href="#desktop-studio">Screenshots</a> ·
   <a href="#speed--footprint">Benchmarks</a> ·
   <a href="#install">Install</a> ·
-  <a href="#tools">34 Tools &amp; 22 MCP Tools</a> ·
+  <a href="#tools">35 Tools &amp; 22 MCP Tools</a> ·
   <a href="#security--sandboxing">Security</a> ·
   <a href="#cli-quick-reference-30-subcommands">CLI</a> ·
   <a href="#architecture">Architecture</a>
@@ -93,7 +93,7 @@ Every screenshot below is captured directly from Paperbat's real **Tauri 2 + pur
 </tr>
 <tr>
 <td align="center"><sub>Organize Pages Grid — multi-select, drag-to-reorder, rotate, duplicate &amp; extract</sub></td>
-<td align="center"><sub>Light Paper Theme — searchable 34-tool directory (100% free &amp; offline)</sub></td>
+<td align="center"><sub>Light Paper Theme — searchable 35-tool directory (100% free &amp; offline)</sub></td>
 </tr>
 </table>
 
@@ -197,9 +197,22 @@ cargo build --release -p paperbat-cli
 
 ---
 
+## Digital Certificate Signatures (Windows)
+
+Open a PDF, choose **Digital Certificate**, pick your certificate, place the box and click **Apply Live**. Your token asks for its PIN in its own window. Sign last, then save: any later edit breaks the signature.
+
+```powershell
+paperbat-cli.exe certificates
+paperbat-cli.exe sign-certificate offer.pdf --thumbprint <THUMBPRINT> --romanian -o offer-signed.pdf
+```
+
+Signatures are detached CMS (`adbe.pkcs7.detached`, SHA-256), without a trusted timestamp. Interactive Adobe XFA forms are refused: sign those in Adobe Reader. The token's driver and the issuer's trust chain must be installed in Windows.
+
+---
+
 ## Tools
 
-### Desktop Studio (34 Free Offline Tools)
+### Desktop Studio (35 Free Offline Tools)
 
 | Category | Capabilities |
 | :--- | :--- |
@@ -262,7 +275,7 @@ Paperbat mirrors standard Adobe Acrobat navigation and native Windows desktop er
 
 | Shortcut | Action | Shortcut | Action |
 | :--- | :--- | :--- | :--- |
-| `Ctrl+K` | Command Palette (34 tools) | `Ctrl+Z` / `Ctrl+Y` | Live Undo / Redo |
+| `Ctrl+K` | Command Palette (35 tools) | `Ctrl+Z` / `Ctrl+Y` | Live Undo / Redo |
 | `Ctrl+O` | Open PDF | `Ctrl+F` | Search text in document |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As | `Ctrl+F` | Search text in document |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom In / Out / Fit | `Ctrl+Shift+Plus` / `Minus` | Rotate page CW / CCW |

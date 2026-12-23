@@ -2,6 +2,14 @@
 
 All notable changes to Paperbat are documented in this file.
 
+## Unreleased
+
+### Digital Certificate Signatures (Windows)
+- **Sign with a real certificate**: new *Digital certificate* tab in the signature dialog. It lists the certificates in the Windows store (USB tokens such as SafeNet eToken, smart cards) and places a visible signature box on the page. The PIN is entered in the token driver's window and never reaches Paperbat.
+- **Detached CMS (`adbe.pkcs7.detached`, SHA-256)** with RSA and ECDSA keys, written as an incremental update so signatures already in the file stay valid. No timestamp server is contacted.
+- **Signed-file notice**: opening a digitally signed PDF shows who signed it and warns that editing breaks the signature.
+- **CLI**: `paperbat certificates` and `paperbat sign-certificate`. Deliberately not exposed over MCP: an AI agent cannot sign on your behalf.
+
 ## 1.1.3
 
 ### Direct PDF Text Selection, Open Word (.docx) Files, Resizable Sidebars & UI Polish

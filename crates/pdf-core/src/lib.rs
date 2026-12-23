@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 
 pub mod annotate;
+pub mod cert_store;
 pub mod compress;
 pub mod convert;
+mod der;
+pub mod digital_sign;
 pub mod edit_in_place;
 pub mod export_docs;
 pub mod forms_bookmarks;
@@ -35,6 +38,9 @@ pub enum PdfError {
     #[error("Invalid input: {0}")]
     InvalidInput(String),
 
+    #[error("{0}")]
+    Signing(String),
+
     #[error("Page {page} out of range (document has {total} pages)")]
     PageOutOfRange { page: u32, total: u32 },
 }
@@ -46,6 +52,18 @@ static ATOMIC_SAVE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 /// Save a `lopdf::Document` atomically via a sibling temporary file + rename so an I/O error
 /// or in-place overwrite (`input == output`) can never truncate or corrupt the target PDF.
 pub(crate) fn save_doc_atomic(doc: &mut lopdf::Document, output: &std::path::Path) -> Result<()> {
+    atomic_output(output, |file| Ok(doc.save_to(file)?))
+}
+
+/// Write bytes with the same temporary-file + rename guarantee.
+pub(crate) fn write_atomic(output: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    atomic_output(output, |file| Ok(std::io::Write::write_all(file, bytes)?))
+}
+
+fn atomic_output(
+    output: &std::path::Path,
+    write: impl FnOnce(&mut std::fs::File) -> Result<()>,
+) -> Result<()> {
     let parent = output
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -55,7 +73,7 @@ pub(crate) fn save_doc_atomic(doc: &mut lopdf::Document, output: &std::path::Pat
 
     let write_res = (|| -> Result<()> {
         let mut file = std::fs::File::create(&tmp)?;
-        doc.save_to(&mut file)?;
+        write(&mut file)?;
         std::io::Write::flush(&mut file)?;
         Ok(())
     })();
@@ -75,8 +93,13 @@ pub(crate) fn save_doc_atomic(doc: &mut lopdf::Document, output: &std::path::Pat
 pub use annotate::{
     RgbColor, add_highlight_rect, add_redact_rect, add_stamp, add_text_annotation, add_watermark,
 };
+pub use cert_store::{list_certificates, sign_pdf_with_store_certificate};
 pub use compress::{CompressOptions, CompressPreset, CompressionReport, compress_pdf};
 pub use convert::{create_sample_pdf, docx_to_pdf, images_to_pdf};
+pub use digital_sign::{
+    CertificateInfo, ExistingSignature, SignOptions, SignatureAlgorithm, SignerCertificate,
+    list_signatures, sign_pdf_with,
+};
 pub use edit_in_place::{
     EditableImageBlock, EditableTextBlock, PageEditableContent, delete_pdf_image,
     edit_text_block_in_place, find_and_replace_text, inspect_page_elements, replace_pdf_image,

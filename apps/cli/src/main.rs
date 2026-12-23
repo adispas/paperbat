@@ -5,12 +5,13 @@ mod mcp;
 use clap::{Parser, Subcommand, ValueEnum};
 use pdf_core::{
     CompressOptions, CompressPreset, CropMargins, HeaderFooterConfig, ImageExportFormat,
-    NormalizedRect, add_header_footer_bates, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
-    create_sample_pdf, crop_pages, export_pages_to_images, export_to_docx, export_to_html,
-    export_to_markdown, extract_text, fill_form_fields, images_to_pdf, insert_blank_page,
-    insert_image_on_page, inspect_pdf, list_bookmarks, list_form_fields, merge_pdfs,
-    parse_page_ranges, preflight_audit, protect_pdf, rotate_pages, sanitize_metadata, search_text,
-    split_pdf, stamp_signature_png, summarize_pdf, unlock_pdf,
+    NormalizedRect, SignOptions, add_header_footer_bates, add_watermark, burst_pdf, compare_pdfs,
+    compress_pdf, create_sample_pdf, crop_pages, export_pages_to_images, export_to_docx,
+    export_to_html, export_to_markdown, extract_text, fill_form_fields, images_to_pdf,
+    insert_blank_page, insert_image_on_page, inspect_pdf, list_bookmarks, list_certificates,
+    list_form_fields, merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, rotate_pages,
+    sanitize_metadata, search_text, sign_pdf_with_store_certificate, split_pdf,
+    stamp_signature_png, summarize_pdf, unlock_pdf,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -155,6 +156,40 @@ enum Commands {
         width: f32,
         #[arg(long, default_value_t = 0.08)]
         height: f32,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// List the certificates in the Windows store that can sign documents
+    Certificates {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Digitally sign with a certificate from the Windows store (USB token or smart card)
+    SignCertificate {
+        input: PathBuf,
+        /// Thumbprint shown by the `certificates` command
+        #[arg(long)]
+        thumbprint: String,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        /// Do not draw a visible signature box
+        #[arg(long)]
+        invisible: bool,
+        #[arg(long, default_value_t = 0.56)]
+        x: f32,
+        #[arg(long, default_value_t = 0.80)]
+        y: f32,
+        #[arg(long, default_value_t = 0.36)]
+        width: f32,
+        #[arg(long, default_value_t = 0.09)]
+        height: f32,
+        #[arg(long, default_value = "")]
+        reason: String,
+        #[arg(long, default_value = "")]
+        location: String,
+        /// Write the visible labels in Romanian
+        #[arg(long)]
+        romanian: bool,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -494,6 +529,56 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 &output,
             )?;
             println!("Stamped signature on page {page} -> {}", output.display());
+        }
+        Commands::Certificates { json } => {
+            let certs = list_certificates()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&certs)?);
+            } else if certs.is_empty() {
+                println!("No signing certificates found. Is the token plugged in?");
+            } else {
+                for c in certs {
+                    println!(
+                        "{}  {} (issued by {}, valid until {}{}{})",
+                        c.thumbprint,
+                        c.subject,
+                        c.issuer,
+                        c.valid_until,
+                        if c.is_qualified { ", qualified" } else { "" },
+                        if c.is_current { "" } else { ", NOT VALID NOW" }
+                    );
+                }
+            }
+        }
+        Commands::SignCertificate {
+            input,
+            thumbprint,
+            page,
+            invisible,
+            x,
+            y,
+            width,
+            height,
+            reason,
+            location,
+            romanian,
+            output,
+        } => {
+            let options = SignOptions {
+                page,
+                rect: (!invisible).then_some(NormalizedRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                }),
+                reason,
+                location,
+                romanian,
+                ..Default::default()
+            };
+            sign_pdf_with_store_certificate(&input, &output, &thumbprint, &options)?;
+            println!("Digitally signed -> {}", output.display());
         }
         Commands::ToImages {
             input,

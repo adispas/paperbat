@@ -112,6 +112,34 @@ pub struct NormalizedRect {
     pub height: f32,
 }
 
+/// A certificate from the Windows store (USB token, smart card or cloud agent)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateInfo {
+    pub thumbprint: String,
+    pub subject: String,
+    pub issuer: String,
+    pub valid_from: String,
+    pub valid_until: String,
+    pub is_current: bool,
+    pub is_qualified: bool,
+    pub can_sign: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExistingSignature {
+    pub signer: String,
+    pub covers_whole_file: bool,
+}
+
+/// Choices made in the signature dialog, waiting to be placed on the page
+#[derive(Debug, Clone, PartialEq)]
+pub struct CertSignRequest {
+    pub certificate: CertificateInfo,
+    pub reason: String,
+    pub location: String,
+    pub romanian: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RgbColor {
     pub r: f32,
@@ -494,6 +522,39 @@ pub async fn stamp_signature(
             "page": page,
             "signaturePngBase64": signature_png_base64,
             "rect": rect,
+            "output": output
+        }),
+    )
+    .await
+}
+
+pub async fn list_certificates() -> Result<Vec<CertificateInfo>, String> {
+    tauri_invoke("cmd_list_certificates", &serde_json::json!({})).await
+}
+
+pub async fn list_signatures(path: &str) -> Result<Vec<ExistingSignature>, String> {
+    tauri_invoke("cmd_list_signatures", &serde_json::json!({ "path": path })).await
+}
+
+pub async fn sign_with_certificate(
+    input: &str,
+    request: &CertSignRequest,
+    page: u32,
+    rect: NormalizedRect,
+    output: &str,
+) -> Result<(), String> {
+    tauri_invoke_unit(
+        "cmd_sign_with_certificate",
+        &serde_json::json!({
+            "input": input,
+            "thumbprint": request.certificate.thumbprint,
+            "options": {
+                "page": page,
+                "rect": rect,
+                "reason": request.reason,
+                "location": request.location,
+                "romanian": request.romanian
+            },
             "output": output
         }),
     )

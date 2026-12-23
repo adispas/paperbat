@@ -84,8 +84,8 @@ const PALETTE_ITEMS: &[PaletteItem] = &[
     },
     PaletteItem {
         id: "all_tools",
-        title: "All Tools Directory (34 Tools)",
-        subtitle: "Browse all 34 PDF tools",
+        title: "All Tools Directory (35 Tools)",
+        subtitle: "Browse all 35 PDF tools",
         badge: "View",
     },
     PaletteItem {
@@ -134,6 +134,12 @@ const PALETTE_ITEMS: &[PaletteItem] = &[
         id: "sign",
         title: "Fill & Sign (Draw / Type)",
         subtitle: "Transparent /SMask signature stamp",
+        badge: "Sign",
+    },
+    PaletteItem {
+        id: "certify",
+        title: "Sign with Digital Certificate",
+        subtitle: "Signature from your USB token or smart card",
         badge: "Sign",
     },
     PaletteItem {

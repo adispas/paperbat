@@ -289,7 +289,7 @@ pub fn HomeView(
                     >
                         {svg_icon(IC_GRID, 15, "currentColor")}
                         <span>{move || lang.get().all_tools()}</span>
-                        <span class="nav-item-badge">"34"</span>
+                        <span class="nav-item-badge">"35"</span>
                     </button>
                 </div>
 

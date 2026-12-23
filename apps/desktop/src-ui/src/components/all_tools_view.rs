@@ -227,6 +227,21 @@ const ALL_TOOLS_CATEGORIES: &[ToolCategory] = &[
                 icon: IC_PEN,
             },
             ToolDef {
+                id: "certify",
+                label: "Digital Certificate Signature",
+                description: "Sign with the certificate on your USB token or smart card (Windows).",
+                color: "#22c55e",
+                keywords: &[
+                    "certificate",
+                    "digital",
+                    "token",
+                    "digisign",
+                    "qualified",
+                    "eidas",
+                ],
+                icon: IC_LOCK,
+            },
+            ToolDef {
                 id: "forms",
                 label: "Fill PDF Forms",
                 description: "Inspect and fill interactive AcroForm fields and checkboxes.",

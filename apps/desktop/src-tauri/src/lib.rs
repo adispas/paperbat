@@ -2,18 +2,20 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pdf_core::{
-    BookmarkItem, CompressOptions, CompressPreset, CompressionReport, CropMargins, FormFieldInfo,
-    HeaderFooterConfig, ImageExportFormat, NormPoint, NormalizedRect, PageEditableContent,
-    PageTransform, PdfMetadata, PdfSummary, PreflightReport, RgbColor, SearchHit, TemplateKind,
-    add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp,
-    add_sticky_note, add_text_annotation, add_watermark, burst_pdf, compare_pdfs, compress_pdf,
-    create_sample_pdf, create_template_pdf, crop_pages, delete_pdf_image, docx_to_pdf,
-    edit_text_block_in_place, export_pages_to_images, export_to_docx, export_to_html,
-    export_to_markdown, extract_text, fill_form_fields, find_and_replace_text, images_to_pdf,
-    insert_blank_page, insert_image_on_page, inspect_page_elements, inspect_pdf, list_bookmarks,
-    list_form_fields, merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, render_page_png,
-    reorder_and_transform, replace_pdf_image, sanitize_metadata, search_text, split_pdf,
-    stamp_signature_png, summarize_pdf, unlock_pdf, update_metadata,
+    BookmarkItem, CertificateInfo, CompressOptions, CompressPreset, CompressionReport, CropMargins,
+    ExistingSignature, FormFieldInfo, HeaderFooterConfig, ImageExportFormat, NormPoint,
+    NormalizedRect, PageEditableContent, PageTransform, PdfMetadata, PdfSummary, PreflightReport,
+    RgbColor, SearchHit, SignOptions, TemplateKind, add_freehand_ink, add_header_footer_bates,
+    add_highlight_rect, add_redact_rect, add_stamp, add_sticky_note, add_text_annotation,
+    add_watermark, burst_pdf, compare_pdfs, compress_pdf, create_sample_pdf, create_template_pdf,
+    crop_pages, delete_pdf_image, docx_to_pdf, edit_text_block_in_place, export_pages_to_images,
+    export_to_docx, export_to_html, export_to_markdown, extract_text, fill_form_fields,
+    find_and_replace_text, images_to_pdf, insert_blank_page, insert_image_on_page,
+    inspect_page_elements, inspect_pdf, list_bookmarks, list_certificates, list_form_fields,
+    list_signatures, merge_pdfs, parse_page_ranges, preflight_audit, protect_pdf, render_page_png,
+    reorder_and_transform, replace_pdf_image, sanitize_metadata, search_text,
+    sign_pdf_with_store_certificate, split_pdf, stamp_signature_png, summarize_pdf, unlock_pdf,
+    update_metadata,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -317,6 +319,43 @@ async fn cmd_stamp_signature(
             &png_bytes,
             rect,
             &PathBuf::from(output),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_list_certificates() -> Result<Vec<CertificateInfo>, String> {
+    tauri::async_runtime::spawn_blocking(list_certificates)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_list_signatures(path: String) -> Result<Vec<ExistingSignature>, String> {
+    tauri::async_runtime::spawn_blocking(move || list_signatures(&PathBuf::from(path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// The PIN is entered in the token driver's own window; it never passes through here.
+#[tauri::command]
+async fn cmd_sign_with_certificate(
+    input: String,
+    thumbprint: String,
+    options: SignOptions,
+    output: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        sign_pdf_with_store_certificate(
+            &PathBuf::from(input),
+            &PathBuf::from(output),
+            &thumbprint,
+            &options,
         )
     })
     .await
@@ -1012,6 +1051,9 @@ pub fn run() {
             cmd_save_organized,
             cmd_compress_pdf,
             cmd_stamp_signature,
+            cmd_list_certificates,
+            cmd_list_signatures,
+            cmd_sign_with_certificate,
             cmd_add_text,
             cmd_add_highlight,
             cmd_add_redact,

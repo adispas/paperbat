@@ -24,6 +24,7 @@ enum StudioToolId {
     Comment,
     Draw,
     Sign,
+    Certify,
     Forms,
     Compress,
     Crop,
@@ -54,6 +55,7 @@ impl StudioToolId {
             "comment" => Some(Self::Comment),
             "draw" => Some(Self::Draw),
             "sign" => Some(Self::Sign),
+            "certify" => Some(Self::Certify),
             "forms" => Some(Self::Forms),
             "compress" => Some(Self::Compress),
             "crop" => Some(Self::Crop),
@@ -376,6 +378,12 @@ pub fn DocumentStudio(
     // Interactive overlays
     let (sig_modal_open, set_sig_modal_open) = signal(false);
     let (pending_sig, set_pending_sig) = signal::<Option<String>>(None);
+    let (pending_cert, set_pending_cert) = signal::<Option<tauri_api::CertSignRequest>>(None);
+    let sig_ready = Signal::derive(move || {
+        pending_sig.with(Option::is_some) || pending_cert.with(Option::is_some)
+    });
+    let (sig_modal_certificate, set_sig_modal_certificate) = signal(false);
+    let (signatures, set_signatures) = signal::<Vec<tauri_api::ExistingSignature>>(Vec::new());
     let (pending_insert_image, set_pending_insert_image) = signal::<Option<String>>(None);
     let (overlay_rect, set_overlay_rect) = signal(NormalizedRect {
         x: 0.54,
@@ -454,7 +462,10 @@ pub fn DocumentStudio(
         set_selected_text_block.set(None);
         set_selected_image_block.set(None);
         match mode {
-            QuickMode::Sign => set_sig_modal_open.set(true),
+            QuickMode::Sign => {
+                set_sig_modal_certificate.set(false);
+                set_sig_modal_open.set(true);
+            }
             QuickMode::Highlight => set_overlay_rect.set(NormalizedRect {
                 x: 0.14,
                 y: 0.25,
@@ -561,8 +572,9 @@ pub fn DocumentStudio(
                 set_left_open.set(true);
                 match tool {
                     StudioToolId::Organize => set_organize_grid_open.set(true),
-                    StudioToolId::Sign => {
+                    StudioToolId::Sign | StudioToolId::Certify => {
                         set_quick_mode.set(QuickMode::Sign);
+                        set_sig_modal_certificate.set(tool == StudioToolId::Certify);
                         set_sig_modal_open.set(true);
                     }
                     StudioToolId::Edit => set_quick_mode.set(QuickMode::EditContent),
@@ -595,6 +607,23 @@ pub fn DocumentStudio(
                 }
             }
         }
+    });
+
+    // Digital signatures already in the current version of the file
+    let signature_scan = StoredValue::new(String::new());
+    Effect::new(move |_| {
+        let path = tab.with(|t| t.meta.file_path.clone());
+        if signature_scan.get_value() == path {
+            return;
+        }
+        signature_scan.set_value(path.clone());
+        set_signatures.set(Vec::new());
+        wasm_bindgen_futures::spawn_local(async move {
+            let found = tauri_api::list_signatures(&path).await.unwrap_or_default();
+            if signature_scan.try_get_value().as_deref() == Some(path.as_str()) {
+                let _ = set_signatures.try_set(found);
+            }
+        });
     });
 
     // Render active page whenever file path, page, or zoom changes
@@ -931,6 +960,7 @@ pub fn DocumentStudio(
                 set_selected_text_block.set(None);
                 set_selected_image_block.set(None);
                 set_pending_sig.set(None);
+                set_pending_cert.set(None);
                 set_pending_insert_image.set(None);
                 set_ink_strokes.set(Vec::new());
                 set_compare_report.set(None);
@@ -1788,6 +1818,8 @@ pub fn DocumentStudio(
         let page = current_source_page.get_untracked();
         let rect = overlay_rect.get_untracked();
         let sig = pending_sig.get_untracked();
+        let cert = pending_cert.get_untracked();
+        let signed_digitally = mode == QuickMode::Sign && cert.is_some();
         let ins_img = pending_insert_image.get_untracked();
         let txt = text_draft.get_untracked();
         let tpos = text_pos.get_untracked();
@@ -1805,7 +1837,14 @@ pub fn DocumentStudio(
                 Ok(out) => {
                     let res: Result<(), String> = match mode {
                         QuickMode::Sign => {
-                            if let Some(png) = sig {
+                            if let Some(request) = cert {
+                                on_status.run((
+                                    StatusKind::Idle,
+                                    "Waiting for your token. Enter the PIN in its window…".into(),
+                                ));
+                                tauri_api::sign_with_certificate(&path, &request, page, rect, &out)
+                                    .await
+                            } else if let Some(png) = sig {
                                 tauri_api::stamp_signature(&path, page, &png, rect, &out).await
                             } else {
                                 Err("No signature created yet.".to_string())
@@ -1871,8 +1910,15 @@ pub fn DocumentStudio(
                     };
                     match res {
                         Ok(()) => {
-                            on_apply_edit.run((out, format!("Applied {}", mode.label())));
+                            let done = if signed_digitally {
+                                "Digitally signed. Save now: any later edit breaks the signature."
+                                    .to_string()
+                            } else {
+                                format!("Applied {}", mode.label())
+                            };
+                            on_apply_edit.run((out, done));
                             set_pending_sig.set(None);
+                            set_pending_cert.set(None);
                             set_pending_insert_image.set(None);
                             set_ink_strokes.set(Vec::new());
                             set_quick_mode.set(QuickMode::Select);
@@ -2311,6 +2357,19 @@ pub fn DocumentStudio(
                                 >
                                     {svg_icon(IC_PEN, 16, "#a78bfa")}
                                     " Fill & Sign"
+                                </button>
+                                <button
+                                    type="button"
+                                    class=move || if active_tool.get() == Some(StudioToolId::Certify) { "tool-row active" } else { "tool-row" }
+                                    on:click=move |_| {
+                                        set_active_tool.set(Some(StudioToolId::Certify));
+                                        set_quick_mode.set(QuickMode::Sign);
+                                        set_sig_modal_certificate.set(true);
+                                        set_sig_modal_open.set(true);
+                                    }
+                                >
+                                    {svg_icon(IC_LOCK, 16, "#22c55e")}
+                                    " Digital Certificate"
                                 </button>
                                 <button
                                     type="button"
@@ -2978,7 +3037,7 @@ pub fn DocumentStudio(
                                 }.into_any(),
                                 QuickMode::Sign => view! {
                                     <span>
-                                        {move || if pending_sig.with(Option::is_some) {
+                                        {move || if sig_ready.get() {
                                             "Click, drag or resize your signature, then click Apply."
                                         } else {
                                             "Draw or type your signature first."
@@ -3002,7 +3061,7 @@ pub fn DocumentStudio(
                                 let m = quick_mode.get();
                                 m != QuickMode::EditContent
                                     && m != QuickMode::Hand
-                                    && (m != QuickMode::Sign || pending_sig.with(Option::is_some))
+                                    && (m != QuickMode::Sign || sig_ready.get())
                                     && (m != QuickMode::Draw || !ink_strokes.with(Vec::is_empty))
                             }>
                                 <button
@@ -3024,12 +3083,33 @@ pub fn DocumentStudio(
                                     set_selected_text_block.set(None);
                                     set_selected_image_block.set(None);
                                     set_pending_sig.set(None);
+                                    set_pending_cert.set(None);
                                     set_pending_insert_image.set(None);
                                     set_ink_strokes.set(Vec::new());
                                 }
                             >
                                 "Done"
                             </button>
+                        </div>
+                    </Show>
+
+                    <Show when=move || !signatures.with(Vec::is_empty)>
+                        <div class="signed-banner" role="status">
+                            {svg_icon(IC_LOCK, 13, "currentColor")}
+                            <span>
+                                {move || signatures.with(|list| {
+                                    let names: Vec<&str> = list
+                                        .iter()
+                                        .map(|s| if s.signer.is_empty() { "unnamed signer" } else { s.signer.as_str() })
+                                        .collect();
+                                    let note = if list.iter().any(|s| s.covers_whole_file) {
+                                        "Editing this file breaks the signature. Adding another digital signature does not."
+                                    } else {
+                                        "The file was changed after signing, so check the signature in Adobe Reader."
+                                    };
+                                    format!("Contains digital signature: {}. {note}", names.join(", "))
+                                })}
+                            </span>
                         </div>
                     </Show>
 
@@ -3445,7 +3525,7 @@ pub fn DocumentStudio(
                                         // Draggable + Corner-Resizable Overlays (Signature, Insert Image, Highlight, Redact, Stamp)
                                         <Show when=move || {
                                             let m = quick_mode.get();
-                                            (m == QuickMode::Sign && pending_sig.with(Option::is_some))
+                                            (m == QuickMode::Sign && sig_ready.get())
                                                 || m == QuickMode::Highlight
                                                 || m == QuickMode::Redact
                                                 || m == QuickMode::Stamp
@@ -3478,9 +3558,17 @@ pub fn DocumentStudio(
                                                 on:pointerup=end_overlay_drag
                                             >
                                                 {move || match quick_mode.get() {
-                                                    QuickMode::Sign => pending_sig.get().map(|src| {
-                                                        view! { <img src=src alt="Signature" /> }
-                                                    }).into_any(),
+                                                    QuickMode::Sign => match pending_cert.get() {
+                                                        Some(req) => view! {
+                                                            <div class="cert-overlay">
+                                                                <span>{if req.romanian { "Semnat digital de" } else { "Digitally signed by" }}</span>
+                                                                <strong>{req.certificate.subject}</strong>
+                                                            </div>
+                                                        }.into_any(),
+                                                        None => pending_sig.get().map(|src| {
+                                                            view! { <img src=src alt="Signature" /> }
+                                                        }).into_any(),
+                                                    },
                                                     QuickMode::Stamp => {
                                                         let preset = STAMP_PRESETS[stamp_index.get().min(STAMP_PRESETS.len() - 1)];
                                                         view! { <span>{preset.label}</span> }.into_any()
@@ -4200,7 +4288,21 @@ pub fn DocumentStudio(
             // Signature Modal (Draw or Type transparent PNG)
             <Show when=move || sig_modal_open.get()>
                 <SignatureModal
+                    start_with_certificate=sig_modal_certificate.get_untracked()
+                    on_apply_certificate=Callback::new(move |request| {
+                        set_pending_sig.set(None);
+                        set_pending_cert.set(Some(request));
+                        set_overlay_rect.set(NormalizedRect {
+                            x: 0.56,
+                            y: 0.80,
+                            width: 0.36,
+                            height: 0.09,
+                        });
+                        set_quick_mode.set(QuickMode::Sign);
+                        set_sig_modal_open.set(false);
+                    })
                     on_apply=Callback::new(move |png: String| {
+                        set_pending_cert.set(None);
                         set_pending_sig.set(Some(png));
                         set_quick_mode.set(QuickMode::Sign);
                         set_sig_modal_open.set(false);
