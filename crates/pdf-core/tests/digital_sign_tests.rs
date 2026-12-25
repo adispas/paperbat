@@ -70,7 +70,14 @@ impl Identity {
             "req", "-new", "-nodes", "-utf8", "-keyout", "leaf.key", "-out", "leaf.csr",
         ];
         req.extend_from_slice(key);
-        req.extend_from_slice(&["-subj", "/C=RO/CN=Ștefan-Țuțu Brânză Ionescu"]);
+        // From a file: Windows would garble the diacritics in a command-line argument
+        std::fs::write(
+            dir.join("req.cnf"),
+            "[req]\nprompt=no\nutf8=yes\nstring_mask=utf8only\ndistinguished_name=dn\n\
+             [dn]\nC=RO\nCN=Ștefan-Țuțu Brânză Ionescu\n",
+        )
+        .unwrap();
+        req.extend_from_slice(&["-config", "req.cnf"]);
         run(&req);
         run(&[
             "x509",
