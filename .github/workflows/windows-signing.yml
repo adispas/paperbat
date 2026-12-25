@@ -54,9 +54,16 @@ jobs:
           $czip = "$env:TEMP\cargo-tauri.zip"
           Invoke-WebRequest "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-x86_64-pc-windows-msvc.zip" -OutFile $czip
           Expand-Archive $czip "$env:USERPROFILE\.cargo\bin" -Force
+      - name: Build interface
+        working-directory: apps/desktop/src-ui
+        run: trunk build --release --config Trunk.toml
       - name: Build Windows app
         working-directory: apps/desktop/src-tauri
-        run: cargo tauri build
+        shell: pwsh
+        run: |
+          # The interface is already built above
+          '{"build":{"beforeBuildCommand":null}}' | Out-File -Encoding ascii "$env:TEMP\no-before.json"
+          cargo tauri build --config "$env:TEMP\no-before.json"
       - name: Collect
         shell: pwsh
         run: |
